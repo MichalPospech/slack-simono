@@ -1,6 +1,10 @@
 package main
 
-import "github.com/slack-go/slack"
+import (
+	"log"
+
+	"github.com/slack-go/slack"
+)
 
 // Handle matches the slash command and dispatches goroutine on successful matching.
 //
@@ -23,5 +27,19 @@ func Handle(command slack.SlashCommand) *slack.Msg {
 }
 
 func handleSimono(command slack.SlashCommand) {
+	imageBlock := slack.NewImageBlock(
+		"https://pbs.twimg.com/media/FGZq8s_X0AUAthB.jpg",
+		"Simono, já už jsem úplně psychicky na dně, reálně už nemůžu dál...", "", nil)
 
+	message := slack.WebhookMessage{
+		Blocks: &slack.Blocks{
+			BlockSet: []slack.Block{imageBlock},
+		},
+		ResponseType: slack.ResponseTypeInChannel,
+	}
+
+	err := slack.PostWebhook(command.ResponseURL, &message)
+	if err != nil {
+		log.Printf("Failed to send response, %v", err)
+	}
 }
