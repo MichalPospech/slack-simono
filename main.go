@@ -3,7 +3,6 @@ package main
 import (
 	"flag"
 	"log"
-	"os"
 )
 
 func main() {
@@ -16,17 +15,14 @@ func main() {
 
 	if appToken == "" || botToken == "" {
 		log.Fatal("Both App token and Bot token need to be set")
-		os.Exit(1)
 	}
 	switch mode {
 	case "http":
 		log.Fatal("HTTP mode is not supported yet")
-		os.Exit(1)
 	case "socket":
-		go ServerSocket(appToken, botToken)
+		ServerSocket(appToken, botToken)
 	default:
 		log.Fatalf("Unknown mode %v.", mode)
-		os.Exit(1)
 	}
 
 }
