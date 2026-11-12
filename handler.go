@@ -27,10 +27,9 @@ func Handle(command slack.SlashCommand) *slack.Msg {
 }
 
 func handleSimono(command slack.SlashCommand) {
-	imageBlock := slack.ImageBlock{
-		ImageURL: "https://pbs.twimg.com/media/FGZq8s_X0AUAthB.jpg",
-		AltText:  "Simono, já už jsem úplně psychicky na dně, reálně už nemůžu dál...",
-	}
+	imageBlock := slack.NewImageBlock(
+		"https://pbs.twimg.com/media/FGZq8s_X0AUAthB.jpg",
+		"Simono, já už jsem úplně psychicky na dně, reálně už nemůžu dál...", "", nil)
 
 	message := slack.WebhookMessage{
 		Blocks: &slack.Blocks{
