@@ -1,5 +1,5 @@
 package main
 
-func main() {
+func ServerSocket(appToken, botToken string) {
 
 }
