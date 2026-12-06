@@ -1,7 +1,10 @@
 package main
 
 import (
+	"encoding/json"
+	"io"
 	"log"
+	"net/http"
 
 	"github.com/slack-go/slack"
 	"github.com/slack-go/slack/socketmode"
@@ -34,4 +37,41 @@ func ServerSocket(appToken, botToken string) {
 		}
 	}()
 	_ = socketClient.Run()
+}
+
+func ServerHttp(signingSecret string) {
+	var mux = http.NewServeMux()
+
+	mux.HandleFunc("/commands", func(w http.ResponseWriter, r *http.Request) {
+		var verifier, err = slack.NewSecretsVerifier(r.Header, signingSecret)
+		r.Body = io.NopCloser(io.TeeReader(r.Body, &verifier))
+		command, err := slack.SlashCommandParse(r)
+		if err != nil {
+			w.WriteHeader(http.StatusInternalServerError)
+			return
+		}
+
+		if err = verifier.Ensure(); err != nil {
+			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+		var msg = Handle(command)
+		if msg == nil {
+			return
+		}
+		var jsonBytes, jsonErr = json.Marshal(*msg)
+		if jsonErr != nil {
+			http.Error(w, "Could not serialize response command.", http.StatusInternalServerError)
+			return
+		}
+		// OK 200 with a body
+		w.Header().Add("Content-Type", "application/json")
+		w.Write(jsonBytes)
+
+	})
+	var err = http.ListenAndServe(":8080", mux)
+	if err != nil {
+		log.Fatalf("Could not initialise HTTP server, %v", err)
+	}
+
 }
