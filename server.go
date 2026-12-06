@@ -44,10 +44,15 @@ func ServerHttp(signingSecret string) {
 
 	mux.HandleFunc("/commands", func(w http.ResponseWriter, r *http.Request) {
 		var verifier, err = slack.NewSecretsVerifier(r.Header, signingSecret)
+		if err != nil {
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+
 		r.Body = io.NopCloser(io.TeeReader(r.Body, &verifier))
 		command, err := slack.SlashCommandParse(r)
 		if err != nil {
-			w.WriteHeader(http.StatusInternalServerError)
+			w.WriteHeader(http.StatusBadRequest)
 			return
 		}
 
@@ -57,6 +62,7 @@ func ServerHttp(signingSecret string) {
 		}
 		var msg = Handle(command)
 		if msg == nil {
+			w.WriteHeader(http.StatusOK)
 			return
 		}
 		var jsonBytes, jsonErr = json.Marshal(*msg)
