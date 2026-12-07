@@ -6,6 +6,7 @@ import (
 	"io"
 	"log"
 	"net/http"
+	"time"
 
 	"github.com/slack-go/slack"
 	"github.com/slack-go/slack/socketmode"
@@ -40,7 +41,7 @@ func ServerSocket(ctx context.Context, appToken, botToken string) {
 	_ = socketClient.Run()
 }
 
-func ServerHttp(ctx context.Context, signingSecret string) {
+func ServerHttp(ctx context.Context, signingSecret string) error {
 	var mux = http.NewServeMux()
 
 	mux.HandleFunc("/commands", func(w http.ResponseWriter, r *http.Request) {
@@ -76,9 +77,16 @@ func ServerHttp(ctx context.Context, signingSecret string) {
 		w.Write(jsonBytes)
 
 	})
-	var err = http.ListenAndServe(":8080", mux)
-	if err != nil {
-		log.Fatalf("Could not initialise HTTP server, %v", err)
+	errChan := make(chan error, 1)
+	var server = http.Server{Addr: ":8080", Handler: mux}
+	go func() { errChan <- server.ListenAndServe() }()
+	select {
+	case <-ctx.Done():
+		cancelCtx, stop := context.WithTimeout(context.Background(), 5*time.Second)
+		defer stop()
+		server.Shutdown(cancelCtx)
+		return nil
+	case err := <-errChan:
+		return err
 	}
-
 }
