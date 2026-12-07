@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"io"
 	"log"
@@ -10,7 +11,7 @@ import (
 	"github.com/slack-go/slack/socketmode"
 )
 
-func ServerSocket(appToken, botToken string) {
+func ServerSocket(ctx context.Context, appToken, botToken string) {
 	client := slack.New(botToken, slack.OptionRetry(3), slack.OptionAppLevelToken(appToken), slack.OptionDebug(true))
 	socketClient := socketmode.New(client)
 	go func() {
@@ -39,7 +40,7 @@ func ServerSocket(appToken, botToken string) {
 	_ = socketClient.Run()
 }
 
-func ServerHttp(signingSecret string) {
+func ServerHttp(ctx context.Context, signingSecret string) {
 	var mux = http.NewServeMux()
 
 	mux.HandleFunc("/commands", func(w http.ResponseWriter, r *http.Request) {
