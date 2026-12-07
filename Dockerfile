@@ -17,4 +17,4 @@ COPY --from=build /out/simono /simono
 EXPOSE 8080
 USER nonroot:nonroot
 ENTRYPOINT ["/simono"]
-# Pass flags at run time, e.g.: docker run simono -mode=http -signing-secret=...
+# Use environment variable SIMONO_SIGNING_SECRET when running in http mode
