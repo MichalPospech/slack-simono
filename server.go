@@ -99,8 +99,8 @@ func ServerHttp(ctx context.Context, signingSecret string) error {
 	case <-ctx.Done():
 		cancelCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
-		server.Shutdown(cancelCtx)
-		return nil
+		err := server.Shutdown(cancelCtx)
+		return err
 	case err := <-errChan:
 		return err
 	}
