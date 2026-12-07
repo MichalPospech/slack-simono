@@ -5,15 +5,21 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"log/slog"
 	"os"
 	"os/signal"
 	"syscall"
+
+	"go.opentelemetry.io/contrib/bridges/otelslog"
+	"go.opentelemetry.io/contrib/exporters/autoexport"
+	"go.opentelemetry.io/otel/sdk/log"
 )
 
 func run(ctx context.Context, args []string) error {
 
 	fs := flag.NewFlagSet("simono", flag.ContinueOnError)
 	var mode, appToken, botToken, signingSecretFlag string
+	var err error
 
 	fs.StringVar(&mode, "mode", "http", "Mode - http or socket")
 	fs.StringVar(&appToken, "app-token", "", "App token")
@@ -25,6 +31,9 @@ func run(ctx context.Context, args []string) error {
 	}
 	ctx, stop := signal.NotifyContext(ctx, syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
+
+	shutdownLogging, err := setupLogging(ctx)
+	defer shutdownLogging(context.Background())
 
 	switch mode {
 	case "http":
@@ -44,6 +53,18 @@ func main() {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
+}
+
+func setupLogging(ctx context.Context) (func(context.Context) error, error) {
+	exporter, err := autoexport.NewLogExporter(ctx)
+	if err != nil {
+		return nil, err
+	}
+	processor := log.NewBatchProcessor(exporter)
+	loggerProvider := log.NewLoggerProvider(log.WithProcessor(processor))
+	logHandler := otelslog.NewHandler("slack-simono", otelslog.WithLoggerProvider(loggerProvider))
+	slog.SetDefault(slog.New(logHandler))
+	return loggerProvider.Shutdown, nil
 }
 
 func serveSocket(ctx context.Context, appToken string, botToken string) error {
