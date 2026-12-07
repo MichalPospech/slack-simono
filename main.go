@@ -2,8 +2,9 @@ package main
 
 import (
 	"context"
+	"errors"
 	"flag"
-	"log"
+	"fmt"
 	"os"
 	"os/signal"
 	"syscall"
@@ -20,25 +21,39 @@ func main() {
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
+
+	var err error
 	switch mode {
 	case "http":
-		signingSecret := os.Getenv("SIMONO_SIGNING_SECRET")
-		if signingSecretFlag != "" {
-			signingSecret = signingSecretFlag
-		}
-
-		if signingSecret == "" {
-			log.Fatal("Signing secret needs to be filled in, either via command line flag signing-secret or SIMONO_SIGNING_SECRET env var")
-		}
-
-		ServerHttp(ctx, signingSecret)
+		err = serveHttp(ctx, signingSecretFlag)
 	case "socket":
-		if appToken == "" || botToken == "" {
-			log.Fatal("Both App token and Bot token need to be set")
-		}
-		ServerSocket(ctx, appToken, botToken)
+		err = serveSocket(ctx, appToken, botToken)
 	default:
-		log.Fatalf("Unknown mode %v.", mode)
+		err = fmt.Errorf("unknown mode %v", mode)
+	}
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		stop()
+		os.Exit(1)
+	}
+}
+
+func serveSocket(ctx context.Context, appToken string, botToken string) error {
+	if appToken == "" || botToken == "" {
+		return errors.New("both App token and Bot token need to be set")
+	}
+	return ServerSocket(ctx, appToken, botToken)
+}
+
+func serveHttp(ctx context.Context, signingSecretFlag string) error {
+	signingSecret := os.Getenv("SIMONO_SIGNING_SECRET")
+	if signingSecretFlag != "" {
+		signingSecret = signingSecretFlag
 	}
 
+	if signingSecret == "" {
+		return errors.New("signing secret needs to be filled in, either via command line flag signing-secret or SIMONO_SIGNING_SECRET env var")
+	}
+
+	return ServerHttp(ctx, signingSecret)
 }
