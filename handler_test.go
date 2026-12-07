@@ -38,7 +38,7 @@ func TestHandleSimono(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	payload := slack.SlashCommand{ResponseURL: srv.URL}
+	payload := slack.SlashCommand{ResponseURL: srv.URL, UserID: "ABC"}
 	handleSimono(payload)
 
 	if gotMethod != http.MethodPost {
@@ -53,12 +53,17 @@ func TestHandleSimono(t *testing.T) {
 	if gotBody.Blocks == nil {
 		t.Fatalf("No blocks found on response")
 	}
-	if len(gotBody.Blocks.BlockSet) != 1 {
-		t.Fatalf("Expected 1 block, got %v", len(gotBody.Blocks.BlockSet))
+	if len(gotBody.Blocks.BlockSet) != 2 {
+		t.Fatalf("Expected 2 blocks, got %v", len(gotBody.Blocks.BlockSet))
 	}
+
 	_, ok := gotBody.Blocks.BlockSet[0].(*slack.ImageBlock)
 	if !ok {
 		t.Fatalf("Expected image block, got %T", gotBody.Blocks.BlockSet[0])
+	}
+	_, ok = gotBody.Blocks.BlockSet[1].(*slack.ContextBlock)
+	if !ok {
+		t.Fatalf("Expected context block, got %T", gotBody.Blocks.BlockSet[1])
 	}
 
 }

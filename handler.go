@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"log"
 
 	"github.com/slack-go/slack"
@@ -30,10 +31,12 @@ func handleSimono(command slack.SlashCommand) {
 	imageBlock := slack.NewImageBlock(
 		"https://pbs.twimg.com/media/FGZq8s_X0AUAthB.jpg",
 		"Simono, já už jsem úplně psychicky na dně, reálně už nemůžu dál...", "", nil)
+	contextMessage := fmt.Sprintf("<@%s> via Simona Bot", command.UserID)
+	contextBlock := slack.NewContextBlock("", slack.NewTextBlockObject(slack.MarkdownType, contextMessage, false, false))
 
 	message := slack.WebhookMessage{
 		Blocks: &slack.Blocks{
-			BlockSet: []slack.Block{imageBlock},
+			BlockSet: []slack.Block{imageBlock, contextBlock},
 		},
 		ResponseType: slack.ResponseTypeInChannel,
 	}
