@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"log"
 	"net/http"
@@ -12,33 +13,47 @@ import (
 	"github.com/slack-go/slack/socketmode"
 )
 
-func ServerSocket(ctx context.Context, appToken, botToken string) {
+func ServerSocket(ctx context.Context, appToken, botToken string) error {
 	client := slack.New(botToken, slack.OptionRetry(3), slack.OptionAppLevelToken(appToken), slack.OptionDebug(true))
 	socketClient := socketmode.New(client)
 	go func() {
-		for event := range socketClient.Events {
-			switch event.Type {
-			case socketmode.EventTypeSlashCommand:
-				command, ok := event.Data.(slack.SlashCommand)
-				if !ok {
-					log.Printf("Could not parse event %v", event.Data)
-					socketClient.Ack(*event.Request)
-					continue
-				}
-
-				result := Handle(command)
-				if result != nil {
-					socketClient.Ack(*event.Request, result)
-				} else {
-					socketClient.Ack(*event.Request)
-				}
-
-			default:
-				log.Printf("Event %v arrived", event.Type)
+		for {
+			select {
+			case event := <-socketClient.Events:
+				processEvent(event, socketClient)
+			case <-ctx.Done():
+				return
 			}
 		}
 	}()
-	_ = socketClient.Run()
+
+	err := socketClient.RunContext(ctx)
+	if errors.Is(err, context.Canceled) {
+		return nil
+	}
+	return err
+}
+
+func processEvent(event socketmode.Event, socketClient *socketmode.Client) {
+	switch event.Type {
+	case socketmode.EventTypeSlashCommand:
+		command, ok := event.Data.(slack.SlashCommand)
+		if !ok {
+			log.Printf("Could not parse event %v", event.Data)
+			socketClient.Ack(*event.Request)
+			return
+		}
+
+		result := Handle(command)
+		if result != nil {
+			socketClient.Ack(*event.Request, result)
+		} else {
+			socketClient.Ack(*event.Request)
+		}
+
+	default:
+		log.Printf("Event %v arrived", event.Type)
+	}
 }
 
 func ServerHttp(ctx context.Context, signingSecret string) error {
@@ -82,8 +97,8 @@ func ServerHttp(ctx context.Context, signingSecret string) error {
 	go func() { errChan <- server.ListenAndServe() }()
 	select {
 	case <-ctx.Done():
-		cancelCtx, stop := context.WithTimeout(context.Background(), 5*time.Second)
-		defer stop()
+		cancelCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
 		server.Shutdown(cancelCtx)
 		return nil
 	case err := <-errChan:
