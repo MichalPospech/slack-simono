@@ -10,19 +10,22 @@ import (
 	"syscall"
 )
 
-func main() {
+func run(ctx context.Context, args []string) error {
+
+	fs := flag.NewFlagSet("simono", flag.ContinueOnError)
 	var mode, appToken, botToken, signingSecretFlag string
 
-	flag.StringVar(&mode, "mode", "http", "Mode - http or socket")
-	flag.StringVar(&appToken, "app-token", "", "App token")
-	flag.StringVar(&botToken, "bot-token", "", "Bot token")
-	flag.StringVar(&signingSecretFlag, "signing-secret", "", "Signing secret, overrides SIMONO_SIGNING_SECRET env var")
-	flag.Parse()
-
-	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	fs.StringVar(&mode, "mode", "http", "Mode - http or socket")
+	fs.StringVar(&appToken, "app-token", "", "App token")
+	fs.StringVar(&botToken, "bot-token", "", "Bot token")
+	fs.StringVar(&signingSecretFlag, "signing-secret", "", "Signing secret, overrides SIMONO_SIGNING_SECRET env var")
+	err := fs.Parse(args)
+	if err != nil {
+		return err
+	}
+	ctx, stop := signal.NotifyContext(ctx, syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 
-	var err error
 	switch mode {
 	case "http":
 		err = serveHttp(ctx, signingSecretFlag)
@@ -31,9 +34,14 @@ func main() {
 	default:
 		err = fmt.Errorf("unknown mode %v", mode)
 	}
-	if err != nil {
+	return err
+}
+
+func main() {
+
+	err := run(context.Background(), os.Args[1:])
+	if err != nil && !errors.Is(err, flag.ErrHelp) {
 		fmt.Fprintln(os.Stderr, err)
-		stop()
 		os.Exit(1)
 	}
 }
