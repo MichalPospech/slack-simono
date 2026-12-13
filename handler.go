@@ -1,8 +1,9 @@
 package main
 
 import (
+	"context"
 	"fmt"
-	"log"
+	"log/slog"
 
 	"github.com/slack-go/slack"
 )
@@ -13,10 +14,16 @@ import (
 // In this case response is then sent via ResponseURL.
 // slack.Msg is returned if the command could not be matched and contains help message.
 // The returned message should be sent as a response.
-func Handle(command slack.SlashCommand) *slack.Msg {
+func Handle(ctx context.Context, command slack.SlashCommand) *slack.Msg {
 	switch command.Command {
 	case "/simono":
-		go handleSimono(command)
+		ctx = context.WithoutCancel(ctx)
+		go func() {
+			err := handleSimono(command)
+			if err != nil {
+				slog.ErrorContext(ctx, "handling simono failed", "error", err, "userId", command.UserID)
+			}
+		}()
 		return nil
 	default:
 		// safety net
@@ -27,7 +34,7 @@ func Handle(command slack.SlashCommand) *slack.Msg {
 	}
 }
 
-func handleSimono(command slack.SlashCommand) {
+func handleSimono(command slack.SlashCommand) error {
 	imageBlock := slack.NewImageBlock(
 		"https://pbs.twimg.com/media/FGZq8s_X0AUAthB.jpg",
 		"Simono, já už jsem úplně psychicky na dně, reálně už nemůžu dál...", "", nil)
@@ -41,8 +48,5 @@ func handleSimono(command slack.SlashCommand) {
 		ResponseType: slack.ResponseTypeInChannel,
 	}
 
-	err := slack.PostWebhook(command.ResponseURL, &message)
-	if err != nil {
-		log.Printf("Failed to send response, %v", err)
-	}
+	return slack.PostWebhook(command.ResponseURL, &message)
 }

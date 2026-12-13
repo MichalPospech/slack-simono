@@ -11,13 +11,13 @@ import (
 
 func TestHandle(t *testing.T) {
 	t.Run("Handle simono, want nil", func(t *testing.T) {
-		got := Handle(slack.SlashCommand{Command: "/simono"})
+		got := Handle(t.Context(), slack.SlashCommand{Command: "/simono"})
 		if got != nil {
 			t.Errorf("Expected nil, got (%v, %v)", got.Text, got.ResponseType)
 		}
 	})
 	t.Run("Handle unknown, want slack.Msg", func(t *testing.T) {
-		got := Handle(slack.SlashCommand{Command: "/unknown"})
+		got := Handle(t.Context(), slack.SlashCommand{Command: "/unknown"})
 		if got == nil {
 			t.Fatalf("Expected slack.Msg, got nil")
 		}

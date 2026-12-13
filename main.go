@@ -5,12 +5,18 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"log/slog"
 	"os"
 	"os/signal"
 	"syscall"
+	"time"
+
+	"go.opentelemetry.io/contrib/bridges/otelslog"
+	"go.opentelemetry.io/contrib/exporters/autoexport"
+	sdklog "go.opentelemetry.io/otel/sdk/log"
 )
 
-func run(ctx context.Context, args []string) error {
+func run(ctx context.Context, args []string) (err error) {
 
 	fs := flag.NewFlagSet("simono", flag.ContinueOnError)
 	var mode, appToken, botToken, signingSecretFlag string
@@ -19,12 +25,24 @@ func run(ctx context.Context, args []string) error {
 	fs.StringVar(&appToken, "app-token", "", "App token")
 	fs.StringVar(&botToken, "bot-token", "", "Bot token")
 	fs.StringVar(&signingSecretFlag, "signing-secret", "", "Signing secret, overrides SIMONO_SIGNING_SECRET env var")
-	err := fs.Parse(args)
+	err = fs.Parse(args)
 	if err != nil {
 		return err
 	}
 	ctx, stop := signal.NotifyContext(ctx, syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
+
+	shutdownLogging, err := setupLogging(ctx)
+	if err != nil {
+		return err
+	}
+
+	defer func() {
+		timeoutCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		logErr := shutdownLogging(timeoutCtx)
+		err = errors.Join(err, logErr)
+		cancel()
+	}()
 
 	switch mode {
 	case "http":
@@ -33,6 +51,10 @@ func run(ctx context.Context, args []string) error {
 		err = serveSocket(ctx, appToken, botToken)
 	default:
 		err = fmt.Errorf("unknown mode %v", mode)
+	}
+
+	if err != nil {
+		slog.ErrorContext(ctx, "An error occurred, shutting down.", "error", err, "mode", mode)
 	}
 	return err
 }
@@ -44,6 +66,18 @@ func main() {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
+}
+
+func setupLogging(ctx context.Context) (func(context.Context) error, error) {
+	exporter, err := autoexport.NewLogExporter(ctx)
+	if err != nil {
+		return nil, err
+	}
+	processor := sdklog.NewBatchProcessor(exporter)
+	loggerProvider := sdklog.NewLoggerProvider(sdklog.WithProcessor(processor))
+	logHandler := otelslog.NewHandler("slack-simono", otelslog.WithLoggerProvider(loggerProvider))
+	slog.SetDefault(slog.New(logHandler))
+	return loggerProvider.Shutdown, nil
 }
 
 func serveSocket(ctx context.Context, appToken string, botToken string) error {
