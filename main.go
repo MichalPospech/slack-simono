@@ -9,23 +9,23 @@ import (
 	"os"
 	"os/signal"
 	"syscall"
+	"time"
 
 	"go.opentelemetry.io/contrib/bridges/otelslog"
 	"go.opentelemetry.io/contrib/exporters/autoexport"
-	"go.opentelemetry.io/otel/sdk/log"
+	sdklog "go.opentelemetry.io/otel/sdk/log"
 )
 
-func run(ctx context.Context, args []string) error {
+func run(ctx context.Context, args []string) (err error) {
 
 	fs := flag.NewFlagSet("simono", flag.ContinueOnError)
 	var mode, appToken, botToken, signingSecretFlag string
-	var err error
 
 	fs.StringVar(&mode, "mode", "http", "Mode - http or socket")
 	fs.StringVar(&appToken, "app-token", "", "App token")
 	fs.StringVar(&botToken, "bot-token", "", "Bot token")
 	fs.StringVar(&signingSecretFlag, "signing-secret", "", "Signing secret, overrides SIMONO_SIGNING_SECRET env var")
-	err := fs.Parse(args)
+	err = fs.Parse(args)
 	if err != nil {
 		return err
 	}
@@ -33,7 +33,16 @@ func run(ctx context.Context, args []string) error {
 	defer stop()
 
 	shutdownLogging, err := setupLogging(ctx)
-	defer shutdownLogging(context.Background())
+	if err != nil {
+		return err
+	}
+
+	defer func() {
+		timeoutCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		logErr := shutdownLogging(timeoutCtx)
+		err = errors.Join(err, logErr)
+		cancel()
+	}()
 
 	switch mode {
 	case "http":
@@ -42,6 +51,10 @@ func run(ctx context.Context, args []string) error {
 		err = serveSocket(ctx, appToken, botToken)
 	default:
 		err = fmt.Errorf("unknown mode %v", mode)
+	}
+
+	if err != nil {
+		slog.ErrorContext(ctx, "An error occurred, shutting down.", "error", err, "mode", mode)
 	}
 	return err
 }
@@ -60,8 +73,8 @@ func setupLogging(ctx context.Context) (func(context.Context) error, error) {
 	if err != nil {
 		return nil, err
 	}
-	processor := log.NewBatchProcessor(exporter)
-	loggerProvider := log.NewLoggerProvider(log.WithProcessor(processor))
+	processor := sdklog.NewBatchProcessor(exporter)
+	loggerProvider := sdklog.NewLoggerProvider(sdklog.WithProcessor(processor))
 	logHandler := otelslog.NewHandler("slack-simono", otelslog.WithLoggerProvider(loggerProvider))
 	slog.SetDefault(slog.New(logHandler))
 	return loggerProvider.Shutdown, nil
