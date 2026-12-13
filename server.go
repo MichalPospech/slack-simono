@@ -43,8 +43,8 @@ func processEvent(event socketmode.Event, socketClient *socketmode.Client) {
 			socketClient.Ack(*event.Request)
 			return
 		}
-
-		result := Handle(command)
+		// TODO fix context
+		result := Handle(context.Background(), command)
 		if result != nil {
 			socketClient.Ack(*event.Request, result)
 		} else {
@@ -77,7 +77,7 @@ func ServerHttp(ctx context.Context, signingSecret string) error {
 			w.WriteHeader(http.StatusUnauthorized)
 			return
 		}
-		var msg = Handle(command)
+		var msg = Handle(r.Context(), command)
 		if msg == nil {
 			w.WriteHeader(http.StatusOK)
 			return
